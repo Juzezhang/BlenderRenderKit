@@ -1,0 +1,26 @@
+# Blender binaries
+blender-*/
+
+# Data & outputs (large files)
+data/
+output/
+output_*/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Claude Code
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
