@@ -108,27 +108,45 @@ def get_overlapping_frames(speaker_dir, listener_dir):
 
 def setup_render(gpu=0, samples=None, res=None):
     """Configure CYCLES renderer with GPU and optional overrides."""
-    bpy.context.scene.render.engine = "CYCLES"
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
     bpy.data.scenes[0].render.engine = "CYCLES"
 
     # GPU setup
     bpy.context.preferences.addons["cycles"].preferences.compute_device_type = "CUDA"
-    bpy.context.scene.cycles.device = "GPU"
+    scene.cycles.device = "GPU"
     bpy.context.preferences.addons["cycles"].preferences.get_devices()
     for i, d in enumerate(bpy.context.preferences.addons["cycles"].preferences.devices):
         d["use"] = 1 if i == gpu else 0
         if i == gpu:
             print(f"Using GPU: {d['name']}")
 
+    # White world background (no transparency → clean white bg in PNGs)
+    scene.render.film_transparent = False
+    world = bpy.data.worlds.get("World") or bpy.data.worlds.new("World")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
+        bg.inputs[1].default_value = 1.0
+
+    # Denoising for cleaner output
+    scene.cycles.use_denoising = True
+
+    # Color management (Standard for accurate colors, slight gamma boost)
+    scene.view_settings.view_transform = "Standard"
+    scene.display_settings.display_device = "sRGB"
+
     # Optional overrides
     if samples is not None:
-        bpy.context.scene.cycles.samples = samples
+        scene.cycles.samples = samples
 
     if res is not None:
         try:
             w, h = res.split("x")
-            bpy.context.scene.render.resolution_x = int(w)
-            bpy.context.scene.render.resolution_y = int(h)
+            scene.render.resolution_x = int(w)
+            scene.render.resolution_y = int(h)
         except ValueError:
             print(f"Warning: invalid resolution '{res}', using .blend defaults")
 

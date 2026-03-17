@@ -1,25 +1,27 @@
 # BlenderRenderKit
 
-Batch render paired speaker/listener human body meshes into high-quality images and videos using Blender's CYCLES renderer. Designed for dyadic motion research — visualizing two-person interactions from SMPLX motion data or pre-exported OBJ sequences.
+Batch render human body meshes into high-quality images and videos using Blender's CYCLES renderer. Supports both **dyadic** (two-person speaker/listener) and **single-person front-facing** rendering from SMPLX motion data or pre-exported OBJ sequences.
 
 <p align="center">
   <img src="docs/example_dyadic_1.png" width="45%" />
   <img src="docs/example_dyadic_2.png" width="45%" />
 </p>
 <p align="center">
-  <img src="docs/example_dyadic_3.png" width="60%" />
+  <img src="docs/example_dyadic_3.png" width="45%" />
+  <img src="docs/example_single_1.png" width="45%" />
 </p>
-<p align="center"><em>Example renders — dyadic speaker/listener interactions rendered with Blender CYCLES</em></p>
+<p align="center"><em>Example renders — dyadic interactions (left/top) and single-person front-facing (right) with Blender CYCLES</em></p>
 
 ## Features
 
 - **Two-stage pipeline**: NPZ (SMPLX params) → OBJ meshes → Blender rendered frames/video
-- **OBJ-only mode**: directly render pre-exported OBJ speaker/listener pairs
-- **Multiple data formats**: supports DyadicMotion (`*_speaker.npz / *_listener.npz`) and Convofusion (`0/1` subdirectory layout)
+- **Dyadic mode**: render paired speaker/listener interactions side by side
+- **Single-person mode**: render a single person front-facing with audio support
+- **Multiple data formats**: DyadicMotion, Convofusion, and single-person NPZ+WAV
 - **GPU-accelerated**: CUDA-based CYCLES rendering
 - **Template-driven**: reuses `.blend` scene templates for camera, lighting, materials, and floor
-- **Batch processing**: auto-discovers and renders all speaker/listener pairs
-- **Video compilation**: optional MP4 output via ffmpeg
+- **Batch processing**: auto-discovers and renders all sequences/pairs
+- **Video compilation**: optional MP4 output via ffmpeg, with audio muxing for single-person mode
 
 ## Prerequisites
 
@@ -41,8 +43,8 @@ wget https://download.blender.org/release/Blender3.3/blender-3.3.6-linux-x64.tar
 tar xf blender-3.3.6-linux-x64.tar.xz
 rm blender-3.3.6-linux-x64.tar.xz
 
-# 3. Make render.sh executable
-chmod +x render.sh
+# 3. Make scripts executable
+chmod +x render.sh render_single.sh
 
 # 4. Verify
 ./blender-3.3.6-linux-x64/blender --version
@@ -86,6 +88,35 @@ python render_npz.py --format convofusion \
     --video
 ```
 
+### Option 3: Single-person front-facing rendering
+
+For single-person motion data with optional audio (e.g. `motion.npz` + `audio.wav` per sequence):
+
+```bash
+# Render all sequences with video + audio
+python render_single.py \
+    --npz_dir data/my_sequences/ \
+    --blend examples/blend/scene_template.blend \
+    --output_dir output_single \
+    --video
+
+# Render a specific sequence
+python render_single.py \
+    --npz_dir data/my_sequences/ \
+    --blend examples/blend/scene_template.blend \
+    --seq my_sequence_name \
+    --output_dir output_single \
+    --video
+
+# Quick test with 5 frames
+python render_single.py \
+    --npz_dir data/my_sequences/ \
+    --blend examples/blend/scene_template.blend \
+    --seq my_sequence_name \
+    --max_frames 5 \
+    --output_dir output_test
+```
+
 ## Command-Line Arguments
 
 ### `render_dyadic.py` (OBJ rendering via Blender)
@@ -116,6 +147,40 @@ Includes all the above, plus:
 | `--smplx_path` | (see code) | Path to SMPLX model files |
 | `--blender` | `./blender-3.3.6-linux-x64/blender` | Path to Blender binary |
 
+### `render_single.py` (single-person NPZ pipeline)
+
+| Argument | Required | Default | Description |
+|---|---|---|---|
+| `--npz_dir` | Yes | — | Directory with sequence subdirs (each containing `motion.npz`) |
+| `--blend` | Yes | — | Path to `.blend` template file |
+| `--output_dir` | No | `./output` | Output directory |
+| `--obj_dir` | No | `output_dir/obj_tmp` | Intermediate OBJ output directory |
+| `--smplx_path` | No | (see code) | Path to SMPLX model files |
+| `--blender` | No | `./blender-3.3.6-linux-x64/blender` | Path to Blender binary |
+| `--gpu` | No | `0` | GPU device ID |
+| `--seq` | No | all | Specific sequence name to render |
+| `--res` | No | `1280x720` | Override resolution as `WxH` |
+| `--samples` | No | from .blend | Override CYCLES render samples |
+| `--video` | No | off | Compile frames into MP4 (with audio if available) |
+| `--skip_existing` | No | off | Skip already-rendered frames |
+| `--max_frames` | No | all | Limit frames per sequence (for testing) |
+
+### `render_frontface.py` (single-person Blender rendering)
+
+| Argument | Required | Default | Description |
+|---|---|---|---|
+| `--blend` | Yes | — | Path to `.blend` template file |
+| `--obj_dir` | Yes | — | Directory with per-frame OBJ files |
+| `--output_dir` | No | `./output` | Output directory |
+| `--audio` | No | — | Path to audio WAV file for video muxing |
+| `--fps` | No | `25` | Video frame rate |
+| `--res` | No | `1280x720` | Override resolution as `WxH` |
+| `--samples` | No | from .blend | Override CYCLES render samples |
+| `--gpu` | No | `0` | GPU device ID |
+| `--video` | No | off | Compile frames into MP4 |
+| `--skip_existing` | No | off | Skip already-rendered frames |
+| `--max_frames` | No | all | Limit frames to render (for testing) |
+
 ## Data Formats
 
 ### OBJ input (for `render_dyadic.py`)
@@ -143,6 +208,15 @@ npz_dir/
   {seq_name}/
     0/pred_smplx.npz   (speaker)
     1/pred_smplx.npz   (listener)
+```
+
+### Single-person NPZ + audio (for `render_single.py`)
+
+```
+npz_dir/
+  {seq_name}/
+    motion.npz     # poses:(N,165) expressions:(N,100) trans:(N,3) betas:(300,) mocap_frame_rate:25
+    audio.wav      # optional, will be muxed into output video
 ```
 
 ## Sample Data
@@ -192,14 +266,47 @@ The `.blend` template should contain:
 
 ## Output
 
+### Dyadic mode
+
 ```
 output_dir/
   {pair_name}/
-    frame_0000.png
-    frame_0001.png
-    ...
-    {pair_name}.mp4    (if --video)
+    frame_0000.png, frame_0001.png, ...
+    {pair_name}.mp4              (if --video)
 ```
+
+### Single-person mode
+
+```
+output_dir/
+  obj_tmp/{seq_name}/
+    0000.obj, 0001.obj, ...      (intermediate meshes)
+  {seq_name}/
+    frame_0000.png, frame_0001.png, ...
+    {seq_name}.mp4               (if --video, includes audio)
+```
+
+## Pipeline Overview
+
+### Dyadic pipeline (`render_npz.py` → `render_dyadic.py`)
+
+1. **Stage 1** (`render_npz.py`): Load NPZ, zero lower body/orient, run SMPLX forward pass, export per-frame OBJ pairs
+2. **Stage 2** (`render_dyadic.py`): Import speaker/listener OBJs into Blender template, render each frame, compile video
+
+### Single-person pipeline (`render_single.py` → `render_frontface.py`)
+
+1. **Stage 1** (`render_single.py`): Load NPZ with full body motion (no zeroing), center translation at frame 0, export per-frame OBJs
+2. **Stage 2** (`render_frontface.py`): Import OBJs into Blender, reposition camera for front-facing view (1280x720), render frames, compile video with audio
+
+| | Dyadic | Single-person |
+|---|---|---|
+| Body motion | Lower body zeroed | Full body kept |
+| Global orient | Zeroed | Kept |
+| Translation | Zeroed | Centered at frame 0 |
+| Camera | Template default | `(4.5, 0, 1.8)` → chest |
+| Resolution | Template default | 1280x720 |
+| Audio | — | WAV → AAC muxed into MP4 |
+| FPS | CLI arg (default 30) | Read from NPZ `mocap_frame_rate` |
 
 ## License
 

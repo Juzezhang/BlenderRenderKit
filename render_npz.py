@@ -54,19 +54,30 @@ def parse_args():
 
 
 def discover_npz_pairs(npz_dir, pair_filter=None):
-    """Scan for matching *_speaker.npz / *_listener.npz pairs."""
+    """Scan for matching *_speaker.npz / *_listener.npz pairs.
+
+    Prefers *_speaker_with_face.npz / *_listener_with_face.npz when available.
+    """
     npz_path = Path(npz_dir)
     speakers = {}
     listeners = {}
 
     for f in sorted(npz_path.glob("*.npz")):
         name = f.stem
-        if name.endswith("_speaker"):
+        if name.endswith("_speaker_with_face"):
+            pair_name = name[:-len("_speaker_with_face")]
+            speakers[pair_name] = f  # with_face takes priority
+        elif name.endswith("_speaker"):
             pair_name = name[:-len("_speaker")]
-            speakers[pair_name] = f
+            if pair_name not in speakers:  # don't overwrite with_face
+                speakers[pair_name] = f
+        elif name.endswith("_listener_with_face"):
+            pair_name = name[:-len("_listener_with_face")]
+            listeners[pair_name] = f
         elif name.endswith("_listener"):
             pair_name = name[:-len("_listener")]
-            listeners[pair_name] = f
+            if pair_name not in listeners:
+                listeners[pair_name] = f
 
     pairs = []
     for pair_name in sorted(speakers.keys()):
